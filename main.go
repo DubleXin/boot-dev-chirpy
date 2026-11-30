@@ -1,57 +1,41 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
 	"log"
-	"sync/atomic"
+	"os"
 
 	"net/http"
 	"time"
 
 	"github.com/DubleXin/chirpy/handlers"
+	"github.com/DubleXin/chirpy/internal/database"
+	_ "github.com/lib/pq"
 )
 
-type apiConfig struct {
-	fileserverHits atomic.Int32
-}
-
-func (a *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a.fileserverHits.Add(1)
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (a *apiConfig) getMetrix() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-
-		w.WriteHeader(http.StatusOK)
-		w.Write(fmt.Appendf(nil, "Hits: %d", a.fileserverHits.Load()))
-	})
-
-}
-
-func (a *apiConfig) postResetMetrics() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		a.fileserverHits.Swap(0)
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("OK"))
-	})
-
-}
+const API_PREFIX = "/api"
+const ADMIN_PREFIX = "/admin"
 
 func main() {
-
-	appCfg := apiConfig{}
+	db, err := sql.Open("postgres", os.Getenv("DB_URL"))
+	if err != nil {
+		log.Fatal("Failed to connect to the database with url.")
+	}
+	appCfg := apiConfig{
+		dbQueries: database.New(db),
+	}
 
 	mux := http.NewServeMux()
 	fileHadler := http.StripPrefix("/app/", http.FileServer(http.Dir("./static")))
 	mux.Handle("/app/", appCfg.middlewareMetricsInc(fileHadler))
-	mux.Handle("GET /healthz/", handlers.HealthzHandler{})
-	mux.Handle("GET /metrics/", appCfg.getMetrix())
-	mux.Handle("POST /reset/", appCfg.postResetMetrics())
+
+	mux.Handle(fmt.Sprintf("GET %s/healthz/", API_PREFIX), handlers.HealthzHandler{})
+	mux.HandleFunc(fmt.Sprintf("POST %s/validate_chirp/", API_PREFIX), handlers.VallidChirpHandler)
+
+	mux.Handle(fmt.Sprintf("GET %s/metrics/", ADMIN_PREFIX), appCfg.getMetrics())
+	mux.Handle(fmt.Sprintf("POST %s/reset/", ADMIN_PREFIX), appCfg.postResetMetrics())
+
 	server := &http.Server{
 		Addr:           ":8080",
 		Handler:        mux,
