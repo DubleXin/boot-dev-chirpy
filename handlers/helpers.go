@@ -9,7 +9,7 @@ type responseError struct {
 	Error string `json:"error"`
 }
 
-func RespondeWithJSON(w http.ResponseWriter, code int, payload interface{}) error {
+func RespondeWithJSON(w http.ResponseWriter, code int, payload any) error {
 	w.WriteHeader(code)
 	w.Header().Set("Content-Type", "application/json")
 	data, err := json.Marshal(payload)
