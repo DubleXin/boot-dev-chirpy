@@ -29,3 +29,8 @@ FROM
     chirps
 WHERE
     id = $1;
+
+-- name: DeleteChirpByUUID :exec
+DELETE FROM chirps
+WHERE
+    id = $1;

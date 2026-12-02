@@ -7,22 +7,44 @@ package database
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO
-    users (id, created_at, updated_at, email)
+    users (
+        id,
+        created_at,
+        updated_at,
+        email,
+        hashed_password
+    )
 VALUES
-    (gen_random_uuid(), now(), now(), $1)
+    (gen_random_uuid(), now(), now(), $1, $2)
 RETURNING
-    id, created_at, updated_at, email
+    id,
+    created_at,
+    updated_at,
+    email
 `
 
-func (q *Queries) CreateUser(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRowContext(ctx, createUser, email)
-	var i User
+type CreateUserParams struct {
+	Email          string
+	HashedPassword string
+}
+
+type CreateUserRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Email     string
+}
+
+func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
+	row := q.db.QueryRowContext(ctx, createUser, arg.Email, arg.HashedPassword)
+	var i CreateUserRow
 	err := row.Scan(
 		&i.ID,
 		&i.CreatedAt,
@@ -53,9 +75,16 @@ WHERE
     email = $1
 `
 
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+type GetUserByEmailRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Email     string
+}
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
-	var i User
+	var i GetUserByEmailRow
 	err := row.Scan(
 		&i.ID,
 		&i.CreatedAt,
@@ -77,9 +106,108 @@ WHERE
     id = $1
 `
 
-func (q *Queries) GetUserByUUID(ctx context.Context, id uuid.UUID) (User, error) {
+type GetUserByUUIDRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Email     string
+}
+
+func (q *Queries) GetUserByUUID(ctx context.Context, id uuid.UUID) (GetUserByUUIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserByUUID, id)
+	var i GetUserByUUIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Email,
+	)
+	return i, err
+}
+
+const getUserWithHashByEmail = `-- name: GetUserWithHashByEmail :one
+SELECT
+    id,
+    created_at,
+    updated_at,
+    email,
+    hashed_password
+FROM
+    users
+WHERE
+    email = $1
+`
+
+func (q *Queries) GetUserWithHashByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserWithHashByEmail, email)
 	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Email,
+		&i.HashedPassword,
+	)
+	return i, err
+}
+
+const getUserWithHashByUUID = `-- name: GetUserWithHashByUUID :one
+SELECT
+    id,
+    created_at,
+    updated_at,
+    email,
+    hashed_password
+FROM
+    users
+WHERE
+    id = $1
+`
+
+func (q *Queries) GetUserWithHashByUUID(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserWithHashByUUID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Email,
+		&i.HashedPassword,
+	)
+	return i, err
+}
+
+const updateUserHashedPasswordEmailById = `-- name: UpdateUserHashedPasswordEmailById :one
+UPDATE users
+SET
+    hashed_password = $1,
+    email = $2,
+    updated_at = now()
+WHERE
+    id = $3
+RETURNING
+    id,
+    created_at,
+    updated_at,
+    email
+`
+
+type UpdateUserHashedPasswordEmailByIdParams struct {
+	HashedPassword string
+	Email          string
+	ID             uuid.UUID
+}
+
+type UpdateUserHashedPasswordEmailByIdRow struct {
+	ID        uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	Email     string
+}
+
+func (q *Queries) UpdateUserHashedPasswordEmailById(ctx context.Context, arg UpdateUserHashedPasswordEmailByIdParams) (UpdateUserHashedPasswordEmailByIdRow, error) {
+	row := q.db.QueryRowContext(ctx, updateUserHashedPasswordEmailById, arg.HashedPassword, arg.Email, arg.ID)
+	var i UpdateUserHashedPasswordEmailByIdRow
 	err := row.Scan(
 		&i.ID,
 		&i.CreatedAt,

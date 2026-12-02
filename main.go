@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/DubleXin/chirpy/handlers"
+	"github.com/DubleXin/chirpy/handlers/user"
 	"github.com/DubleXin/chirpy/internal/config"
 	"github.com/DubleXin/chirpy/internal/database"
 	"github.com/joho/godotenv"
@@ -36,9 +37,18 @@ func main() {
 		platform = "prod"
 	}
 
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		log.Fatal("Failed to load env var \"JWT_SECRET\"")
+		return
+	}
+
 	cfg := config.ApiConfig{
-		DBQueries: database.New(db),
-		Platform:  platform,
+		DBQueries:           database.New(db),
+		Platform:            platform,
+		JWTSecret:           jwtSecret,
+		AccessTTLInSeconds:  3600,    // 1 hour
+		RefreshTTLInSeconds: 5184000, // 60 days
 	}
 
 	mux := http.NewServeMux()
@@ -49,8 +59,15 @@ func main() {
 	mux.HandleFunc(fmt.Sprintf("GET %s/chirps/", API_PREFIX), handlers.GetAllChirpsHandler(cfg.DBQueries))
 	mux.HandleFunc(fmt.Sprintf("GET %s/chirps/{%s}", API_PREFIX, handlers.ChirpIdKey), handlers.GetChirpByUUIDHandler(cfg.DBQueries))
 
-	mux.HandleFunc(fmt.Sprintf("POST %s/users/", API_PREFIX), handlers.CreateUserHandler(cfg.DBQueries))
-	mux.HandleFunc(fmt.Sprintf("POST %s/chirps/", API_PREFIX), handlers.CreateChrirpHandler(cfg.DBQueries))
+	mux.HandleFunc(fmt.Sprintf("POST %s/users/", API_PREFIX), user.RegisterUserHandler(cfg.DBQueries))
+	mux.HandleFunc(fmt.Sprintf("POST %s/login/", API_PREFIX), user.LoginUserHandler(cfg.DBQueries, cfg.JWTSecret, cfg.AccessTTLInSeconds, cfg.RefreshTTLInSeconds))
+	mux.HandleFunc(fmt.Sprintf("POST %s/chirps/", API_PREFIX), handlers.CreateChrirpHandler(cfg.DBQueries, cfg.JWTSecret))
+	mux.HandleFunc(fmt.Sprintf("POST %s/refresh/", API_PREFIX), user.RefreshTokenHandler(cfg.DBQueries, cfg.JWTSecret, cfg.AccessTTLInSeconds))
+	mux.HandleFunc(fmt.Sprintf("POST %s/revoke/", API_PREFIX), user.RevokeTokenHandler(cfg.DBQueries))
+
+	mux.HandleFunc(fmt.Sprintf("PUT %s/users/", API_PREFIX), user.PatchUserHandler(cfg.DBQueries, cfg.JWTSecret))
+
+	mux.HandleFunc(fmt.Sprintf("DELETE %s/chirps/{%s}", API_PREFIX, handlers.ChirpIdKey), handlers.DeleteChirpByUUID(cfg.DBQueries, cfg.JWTSecret))
 
 	mux.Handle(fmt.Sprintf("GET %s/metrics/", ADMIN_PREFIX), cfg.GetMetrics())
 	mux.Handle(fmt.Sprintf("POST %s/reset/", ADMIN_PREFIX), handlers.ResetHandler(&cfg.FileserverHits, cfg.DBQueries, cfg.Platform))

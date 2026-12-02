@@ -4,18 +4,19 @@ import (
 	"net/http"
 	"sync/atomic"
 
+	hlp "github.com/DubleXin/chirpy/handlers/helpers"
 	"github.com/DubleXin/chirpy/internal/database"
 )
 
 func ResetHandler(fileserverHits *atomic.Int32, dbQueries *database.Queries, platform string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if platform != "dev" {
-			RespondeWithJSONErr(w, http.StatusForbidden, "Forbidden")
+			hlp.RespondeWithJSONErr(w, http.StatusForbidden, "Forbidden")
 			return
 		}
 
 		if err := dbQueries.DeleteAllUsers(r.Context()); err != nil {
-			RespondeWithJSONErr(w, http.StatusInternalServerError, `Failed to reset users table, via "DeleteAllUsers" query`)
+			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, `Failed to reset users table, via "DeleteAllUsers" query`)
 			return
 		}
 

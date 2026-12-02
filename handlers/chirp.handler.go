@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	hlp "github.com/DubleXin/chirpy/handlers/helpers"
+	"github.com/DubleXin/chirpy/internal/auth"
 	"github.com/DubleXin/chirpy/internal/database"
 	"github.com/google/uuid"
 )
@@ -19,8 +21,7 @@ import (
 const ChirpIdKey = "chirp_id"
 
 type createChirpRequest struct {
-	Body   string    `json:"body"`
-	UserId uuid.UUID `json:"user_id"`
+	Body string `json:"body"`
 }
 
 type createChirpResponse struct {
@@ -56,48 +57,59 @@ func getValidateChirpdBody(old string) string {
 
 	return new[:len(new)-1]
 }
-func CreateChrirpHandler(dbQueries *database.Queries) http.HandlerFunc {
+func CreateChrirpHandler(dbQueries *database.Queries, jwtSecret string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var reqObj createChirpRequest
 
+		authToken, err := auth.GetBearerToken(r.Header)
+		if err != nil {
+			hlp.RespondeWithJSONErr(w, http.StatusUnauthorized, fmt.Sprintf("Failed to read 'Authorization' header. Err: %s", err.Error()))
+			return
+		}
+
+		userId, err := auth.ValidateJWT(authToken, jwtSecret)
+		if err != nil {
+			hlp.RespondeWithJSONErr(w, http.StatusUnauthorized, "Unauthorized")
+			return
+		}
 		if err := json.UnmarshalDecode(jsontext.NewDecoder(r.Body), &reqObj); err != nil {
 			log.Printf(`Failed to decode request into valid "createChirpRequest" struct. Err: %s`, err.Error())
-			RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
+			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
 			return
 		}
 
 		if len(reqObj.Body) > 140 {
-			RespondeWithJSONErr(w, http.StatusBadRequest, "Chirp is too long")
+			hlp.RespondeWithJSONErr(w, http.StatusBadRequest, "Chirp is too long")
 			return
 		}
 
-		if (reqObj.UserId == uuid.UUID{}) {
-			RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid user UUID")
+		if userId == uuid.Nil {
+			hlp.RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid user UUID")
 		}
 
-		_, err := dbQueries.GetUserByUUID(r.Context(), reqObj.UserId)
+		_, err = dbQueries.GetUserByUUID(r.Context(), userId)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
-				RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid user UUID")
+				hlp.RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid user UUID")
 				return
 			}
-			RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
+			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
 			return
 		}
 
 		params := database.CreateChirpParams{
 			Body:   reqObj.Body,
-			UserID: reqObj.UserId,
+			UserID: userId,
 		}
 
 		chirp, err := dbQueries.CreateChirp(r.Context(), params)
 		if err != nil {
-			log.Printf(`Failed to create new chirp for userId: %s. Err: %s`, reqObj.UserId.String(), err.Error())
-			RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
+			log.Printf(`Failed to create new chirp for userId: %s. Err: %s`, userId.String(), err.Error())
+			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
 			return
 		}
 
-		RespondeWithJSON(w, http.StatusCreated, createChirpResponse{
+		hlp.RespondeWithJSON(w, http.StatusCreated, createChirpResponse{
 			Id:         chirp.ID,
 			CreatedAt:  chirp.CreatedAt,
 			UpdateddAt: chirp.UpdatedAt,
@@ -112,7 +124,7 @@ func GetAllChirpsHandler(dbQueries *database.Queries) http.HandlerFunc {
 		chirps, err := dbQueries.GetAllChirps(r.Context())
 		if err != nil {
 			log.Printf(`Failed to get all chirps. Err: %s`, err.Error())
-			RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
+			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
 			return
 		}
 		jsonChirps := make([]Chirp, len(chirps))
@@ -125,7 +137,7 @@ func GetAllChirpsHandler(dbQueries *database.Queries) http.HandlerFunc {
 				UserID:     chirp.UserID,
 			}
 		}
-		RespondeWithJSON(w, http.StatusOK, jsonChirps)
+		hlp.RespondeWithJSON(w, http.StatusOK, jsonChirps)
 	}
 }
 
@@ -138,27 +150,74 @@ func GetChirpByUUIDHandler(dbQueries *database.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		chripId := r.PathValue(ChirpIdKey)
 		if chripId == "" {
-			RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid chirp_id path param, expected not empty value")
+			hlp.RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid chirp_id path param, expected not empty value")
 			return
 		}
 		chripUUID, err := uuid.Parse(chripId)
 		if err != nil {
-			RespondeWithJSONErr(w, http.StatusBadRequest, fmt.Sprintf("Invalid chirp_id path param, expected valid uuid, but got: %s", chripId))
+			hlp.RespondeWithJSONErr(w, http.StatusBadRequest, fmt.Sprintf("Invalid chirp_id path param, expected valid uuid, but got: %s", chripId))
 			return
 		}
 
 		chirp, err := dbQueries.GetChirpByUUID(r.Context(), chripUUID)
 		if errors.Is(err, sql.ErrNoRows) {
-			RespondeWithJSONErr(w, http.StatusNotFound, fmt.Sprintf("Invalid chirp_id path param, expected existing chirp uuid, but got: %s", chripId))
+			hlp.RespondeWithJSONErr(w, http.StatusNotFound, fmt.Sprintf("Invalid chirp_id path param, expected existing chirp uuid, but got: %s", chripId))
 			return
 		}
 
-		RespondeWithJSON(w, http.StatusOK, GetChirpResponse{
+		hlp.RespondeWithJSON(w, http.StatusOK, GetChirpResponse{
 			Id:         chirp.ID,
 			CreatedAt:  chirp.CreatedAt,
 			UpdateddAt: chirp.UpdatedAt,
 			Body:       chirp.Body,
 			UserID:     chirp.UserID,
 		})
+	}
+}
+
+func DeleteChirpByUUID(dbQueries *database.Queries, jwtSecret string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		authToken, err := auth.GetBearerToken(r.Header)
+		if err != nil {
+			hlp.RespondeWithJSONErr(w, http.StatusUnauthorized, fmt.Sprintf("Failed to read 'Authorization' header. Err: %s", err.Error()))
+			return
+		}
+
+		userId, err := auth.ValidateJWT(authToken, jwtSecret)
+		if err != nil {
+			hlp.RespondeWithJSONErr(w, http.StatusUnauthorized, "Unauthorized")
+			return
+		}
+
+		chripId := r.PathValue(ChirpIdKey)
+		if chripId == "" {
+			hlp.RespondeWithJSONErr(w, http.StatusBadRequest, "Invalid chirp_id path param, expected not empty value")
+			return
+		}
+		chripUUID, err := uuid.Parse(chripId)
+		if err != nil {
+			hlp.RespondeWithJSONErr(w, http.StatusBadRequest, fmt.Sprintf("Invalid chirp_id path param, expected valid uuid, but got: %s", chripId))
+			return
+		}
+
+		chirp, err := dbQueries.GetChirpByUUID(r.Context(), chripUUID)
+		if errors.Is(err, sql.ErrNoRows) {
+			hlp.RespondeWithJSONErr(w, http.StatusNotFound, fmt.Sprintf("Invalid chirp_id path param, expected existing chirp uuid, but got: %s", chripId))
+			return
+		}
+
+		if chirp.UserID != userId {
+			hlp.RespondeWithJSONErr(w, http.StatusForbidden, "Unauthorized")
+			return
+		}
+
+		err = dbQueries.DeleteChirpByUUID(r.Context(), chripUUID)
+		if err != nil {
+			log.Printf(`Failed to delete chirp by uuid, uuid: "%s". Err: %s`, chripId, err.Error())
+			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
+			return
+		}
+
+		w.WriteHeader(http.StatusNoContent)
 	}
 }
