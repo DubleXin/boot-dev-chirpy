@@ -121,12 +121,32 @@ func CreateChrirpHandler(dbQueries *database.Queries, jwtSecret string) http.Han
 
 func GetAllChirpsHandler(dbQueries *database.Queries) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chirps, err := dbQueries.GetAllChirps(r.Context())
-		if err != nil {
-			log.Printf(`Failed to get all chirps. Err: %s`, err.Error())
-			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
-			return
+
+		authorQuery := r.URL.Query().Get("author_id")
+		var chirps []database.Chirp
+		var err error
+		if authorQuery == "" {
+			chirps, err = dbQueries.GetAllChirps(r.Context())
+			if err != nil {
+				log.Printf(`Failed to get all chirps. Err: %s`, err.Error())
+				hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
+				return
+			}
+		} else {
+			authorId, err := uuid.Parse(authorQuery)
+			if err != nil {
+				hlp.RespondeWithJSONErr(w, http.StatusBadRequest, fmt.Sprintf("Invalid author_id path param, expected valid uuid, but got: %s", authorQuery))
+				return
+			}
+			chirps, err = dbQueries.GetAllChirpsByUserUUID(r.Context(), authorId)
 		}
+
+		if r.URL.Query().Get("sort") == "desc" {
+			for left, right := 0, len(chirps)-1; left < right; left, right = left+1, right-1 {
+				chirps[left], chirps[right] = chirps[right], chirps[left]
+			}
+		}
+
 		jsonChirps := make([]Chirp, len(chirps))
 		for i, chirp := range chirps {
 			jsonChirps[i] = Chirp{

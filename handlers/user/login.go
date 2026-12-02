@@ -84,6 +84,7 @@ func LoginUserHandler(dbQueries *database.Queries, tokenSecret string, accessTTL
 			UpdateddAt:   user.UpdatedAt,
 			Email:        user.Email,
 			Token:        token,
+			IsChirpyRed:  user.IsChirpyRed,
 			RefreshToken: refreshToken,
 		})
 	}

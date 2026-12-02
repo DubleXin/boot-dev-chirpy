@@ -13,6 +13,7 @@ type ApiConfig struct {
 	DBQueries           *database.Queries
 	Platform            string
 	JWTSecret           string
+	PolkaApiKey         string
 	AccessTTLInSeconds  int
 	RefreshTTLInSeconds int
 }

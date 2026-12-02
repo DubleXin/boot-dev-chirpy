@@ -11,6 +11,7 @@ import (
 
 	"github.com/DubleXin/chirpy/handlers"
 	"github.com/DubleXin/chirpy/handlers/user"
+	"github.com/DubleXin/chirpy/handlers/webhooks"
 	"github.com/DubleXin/chirpy/internal/config"
 	"github.com/DubleXin/chirpy/internal/database"
 	"github.com/joho/godotenv"
@@ -43,10 +44,17 @@ func main() {
 		return
 	}
 
+	polkaApiKey := os.Getenv("POLKA_KEY")
+	if polkaApiKey == "" {
+		log.Fatal("Failed to load env var \"POLKA_KEY\"")
+		return
+	}
+
 	cfg := config.ApiConfig{
 		DBQueries:           database.New(db),
 		Platform:            platform,
 		JWTSecret:           jwtSecret,
+		PolkaApiKey:         polkaApiKey,
 		AccessTTLInSeconds:  3600,    // 1 hour
 		RefreshTTLInSeconds: 5184000, // 60 days
 	}
@@ -65,9 +73,11 @@ func main() {
 	mux.HandleFunc(fmt.Sprintf("POST %s/refresh/", API_PREFIX), user.RefreshTokenHandler(cfg.DBQueries, cfg.JWTSecret, cfg.AccessTTLInSeconds))
 	mux.HandleFunc(fmt.Sprintf("POST %s/revoke/", API_PREFIX), user.RevokeTokenHandler(cfg.DBQueries))
 
-	mux.HandleFunc(fmt.Sprintf("PUT %s/users/", API_PREFIX), user.PatchUserHandler(cfg.DBQueries, cfg.JWTSecret))
+	mux.HandleFunc(fmt.Sprintf("PUT %s/users/", API_PREFIX), user.UpdateUserDataHandler(cfg.DBQueries, cfg.JWTSecret))
 
 	mux.HandleFunc(fmt.Sprintf("DELETE %s/chirps/{%s}", API_PREFIX, handlers.ChirpIdKey), handlers.DeleteChirpByUUID(cfg.DBQueries, cfg.JWTSecret))
+
+	mux.HandleFunc(fmt.Sprintf("POST %s/polka/webhooks/", API_PREFIX), webhooks.UpdateUserChirpyRedWebhook(cfg.DBQueries, cfg.PolkaApiKey))
 
 	mux.Handle(fmt.Sprintf("GET %s/metrics/", ADMIN_PREFIX), cfg.GetMetrics())
 	mux.Handle(fmt.Sprintf("POST %s/reset/", ADMIN_PREFIX), handlers.ResetHandler(&cfg.FileserverHits, cfg.DBQueries, cfg.Platform))

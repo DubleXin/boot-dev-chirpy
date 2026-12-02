@@ -63,10 +63,11 @@ func RegisterUserHandler(dbQueries *database.Queries) http.HandlerFunc {
 		}
 
 		hlp.RespondeWithJSON(w, http.StatusCreated, userResponse{
-			Id:         user.ID,
-			CreatedAt:  user.CreatedAt,
-			UpdateddAt: user.UpdatedAt,
-			Email:      user.Email,
+			Id:          user.ID,
+			CreatedAt:   user.CreatedAt,
+			UpdateddAt:  user.UpdatedAt,
+			Email:       user.Email,
+			IsChirpyRed: user.IsChirpyRed,
 		})
 	}
 

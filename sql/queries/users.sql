@@ -5,14 +5,16 @@ INSERT INTO
         created_at,
         updated_at,
         email,
+        is_chirpy_red,
         hashed_password
     )
 VALUES
-    (gen_random_uuid(), now(), now(), $1, $2)
+    (gen_random_uuid(), now(), now(), $1, FALSE, $2)
 RETURNING
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email;
 
 -- name: DeleteAllUsers :exec
@@ -23,6 +25,7 @@ SELECT
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email
 FROM
     users
@@ -34,6 +37,7 @@ SELECT
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email
 FROM
     users
@@ -46,6 +50,7 @@ SELECT
     created_at,
     updated_at,
     email,
+    is_chirpy_red,
     hashed_password
 FROM
     users
@@ -64,6 +69,7 @@ RETURNING
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email;
 
 -- name: GetUserWithHashByUUID :one
@@ -72,8 +78,22 @@ SELECT
     created_at,
     updated_at,
     email,
+    is_chirpy_red,
     hashed_password
 FROM
     users
 WHERE
     id = $1;
+
+-- name: UpdateUserIsChirpyRed :one
+UPDATE users
+SET
+    is_chirpy_red = $1
+WHERE
+    id = $2
+RETURNING
+    id,
+    created_at,
+    updated_at,
+    is_chirpy_red,
+    email;

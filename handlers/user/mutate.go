@@ -14,12 +14,12 @@ import (
 	"github.com/DubleXin/chirpy/internal/database"
 )
 
-type patchUserRequest struct {
+type updateUserDataRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
 }
 
-func PatchUserHandler(dbQueries *database.Queries, jwtSecret string) http.HandlerFunc {
+func UpdateUserDataHandler(dbQueries *database.Queries, jwtSecret string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		authToken, err := auth.GetBearerToken(r.Header)
 		if err != nil {
@@ -33,10 +33,10 @@ func PatchUserHandler(dbQueries *database.Queries, jwtSecret string) http.Handle
 			return
 		}
 
-		var reqObj patchUserRequest
+		var reqObj updateUserDataRequest
 
 		if err := json.UnmarshalDecode(jsontext.NewDecoder(r.Body), &reqObj); err != nil {
-			log.Printf(`Failed to decode request into valid "putUserRequest" struct. Err: %s`, err.Error())
+			log.Printf(`Failed to decode request into valid "updateUserDataRequest" struct. Err: %s`, err.Error())
 			hlp.RespondeWithJSONErr(w, http.StatusInternalServerError, "Something went wrong")
 			return
 		}
@@ -83,10 +83,11 @@ func PatchUserHandler(dbQueries *database.Queries, jwtSecret string) http.Handle
 		newUser, err := dbQueries.UpdateUserHashedPasswordEmailById(r.Context(), updateUserParams)
 
 		hlp.RespondeWithJSON(w, http.StatusOK, userResponse{
-			Id:         newUser.ID,
-			CreatedAt:  newUser.CreatedAt,
-			UpdateddAt: newUser.UpdatedAt,
-			Email:      newUser.Email,
+			Id:          newUser.ID,
+			CreatedAt:   newUser.CreatedAt,
+			UpdateddAt:  newUser.UpdatedAt,
+			Email:       newUser.Email,
+			IsChirpyRed: newUser.IsChirpyRed,
 		})
 	}
 }

@@ -19,14 +19,16 @@ INSERT INTO
         created_at,
         updated_at,
         email,
+        is_chirpy_red,
         hashed_password
     )
 VALUES
-    (gen_random_uuid(), now(), now(), $1, $2)
+    (gen_random_uuid(), now(), now(), $1, FALSE, $2)
 RETURNING
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email
 `
 
@@ -36,10 +38,11 @@ type CreateUserParams struct {
 }
 
 type CreateUserRow struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Email     string
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	IsChirpyRed bool
+	Email       string
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateUserRow, error) {
@@ -49,6 +52,7 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (CreateU
 		&i.ID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsChirpyRed,
 		&i.Email,
 	)
 	return i, err
@@ -68,6 +72,7 @@ SELECT
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email
 FROM
     users
@@ -76,10 +81,11 @@ WHERE
 `
 
 type GetUserByEmailRow struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Email     string
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	IsChirpyRed bool
+	Email       string
 }
 
 func (q *Queries) GetUserByEmail(ctx context.Context, email string) (GetUserByEmailRow, error) {
@@ -89,6 +95,7 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (GetUserByEm
 		&i.ID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsChirpyRed,
 		&i.Email,
 	)
 	return i, err
@@ -99,6 +106,7 @@ SELECT
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email
 FROM
     users
@@ -107,10 +115,11 @@ WHERE
 `
 
 type GetUserByUUIDRow struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Email     string
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	IsChirpyRed bool
+	Email       string
 }
 
 func (q *Queries) GetUserByUUID(ctx context.Context, id uuid.UUID) (GetUserByUUIDRow, error) {
@@ -120,6 +129,7 @@ func (q *Queries) GetUserByUUID(ctx context.Context, id uuid.UUID) (GetUserByUUI
 		&i.ID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsChirpyRed,
 		&i.Email,
 	)
 	return i, err
@@ -131,6 +141,7 @@ SELECT
     created_at,
     updated_at,
     email,
+    is_chirpy_red,
     hashed_password
 FROM
     users
@@ -138,14 +149,24 @@ WHERE
     email = $1
 `
 
-func (q *Queries) GetUserWithHashByEmail(ctx context.Context, email string) (User, error) {
+type GetUserWithHashByEmailRow struct {
+	ID             uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Email          string
+	IsChirpyRed    bool
+	HashedPassword string
+}
+
+func (q *Queries) GetUserWithHashByEmail(ctx context.Context, email string) (GetUserWithHashByEmailRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserWithHashByEmail, email)
-	var i User
+	var i GetUserWithHashByEmailRow
 	err := row.Scan(
 		&i.ID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Email,
+		&i.IsChirpyRed,
 		&i.HashedPassword,
 	)
 	return i, err
@@ -157,6 +178,7 @@ SELECT
     created_at,
     updated_at,
     email,
+    is_chirpy_red,
     hashed_password
 FROM
     users
@@ -164,14 +186,24 @@ WHERE
     id = $1
 `
 
-func (q *Queries) GetUserWithHashByUUID(ctx context.Context, id uuid.UUID) (User, error) {
+type GetUserWithHashByUUIDRow struct {
+	ID             uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Email          string
+	IsChirpyRed    bool
+	HashedPassword string
+}
+
+func (q *Queries) GetUserWithHashByUUID(ctx context.Context, id uuid.UUID) (GetUserWithHashByUUIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getUserWithHashByUUID, id)
-	var i User
+	var i GetUserWithHashByUUIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Email,
+		&i.IsChirpyRed,
 		&i.HashedPassword,
 	)
 	return i, err
@@ -189,6 +221,7 @@ RETURNING
     id,
     created_at,
     updated_at,
+    is_chirpy_red,
     email
 `
 
@@ -199,10 +232,11 @@ type UpdateUserHashedPasswordEmailByIdParams struct {
 }
 
 type UpdateUserHashedPasswordEmailByIdRow struct {
-	ID        uuid.UUID
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Email     string
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	IsChirpyRed bool
+	Email       string
 }
 
 func (q *Queries) UpdateUserHashedPasswordEmailById(ctx context.Context, arg UpdateUserHashedPasswordEmailByIdParams) (UpdateUserHashedPasswordEmailByIdRow, error) {
@@ -212,6 +246,47 @@ func (q *Queries) UpdateUserHashedPasswordEmailById(ctx context.Context, arg Upd
 		&i.ID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.IsChirpyRed,
+		&i.Email,
+	)
+	return i, err
+}
+
+const updateUserIsChirpyRed = `-- name: UpdateUserIsChirpyRed :one
+UPDATE users
+SET
+    is_chirpy_red = $1
+WHERE
+    id = $2
+RETURNING
+    id,
+    created_at,
+    updated_at,
+    is_chirpy_red,
+    email
+`
+
+type UpdateUserIsChirpyRedParams struct {
+	IsChirpyRed bool
+	ID          uuid.UUID
+}
+
+type UpdateUserIsChirpyRedRow struct {
+	ID          uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	IsChirpyRed bool
+	Email       string
+}
+
+func (q *Queries) UpdateUserIsChirpyRed(ctx context.Context, arg UpdateUserIsChirpyRedParams) (UpdateUserIsChirpyRedRow, error) {
+	row := q.db.QueryRowContext(ctx, updateUserIsChirpyRed, arg.IsChirpyRed, arg.ID)
+	var i UpdateUserIsChirpyRedRow
+	err := row.Scan(
+		&i.ID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.IsChirpyRed,
 		&i.Email,
 	)
 	return i, err
